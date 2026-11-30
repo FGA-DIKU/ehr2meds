@@ -1,4 +1,5 @@
 import pandas as pd
+import polars as pl
 from ehr2meds.preMEDS.data_handler import DataHandler
 from ehr2meds.preMEDS.data_quality import DataQualityTracker
 from ehr2meds.preMEDS.mappings import MAPPING_STRATEGIES, apply_mapping
@@ -8,8 +9,8 @@ from ehr2meds.preMEDS.utils import (
     apply_value_map,
     clean_data,
     map_pids_to_ints,
-    normalize_code_columns,
     normalize_integer_columns,
+    normalize_text_columns,
     remove_timezones,
     validate_subject_id,
 )
@@ -33,7 +34,7 @@ class Processor:
         3. OPTIONAL: Apply table mappings
         4. OPTIONAL: Normalize integer columns
         5. OPTIONAL: Apply pid integer mapping
-        6. Normalize string columns
+        6. Normalize text columns
         7. OPTIONAL: Apply value mappings
         8. OPTIONAL: Construct timestamps from date and time columns
         9. Clean data
@@ -41,15 +42,19 @@ class Processor:
         """
         tracker = DataQualityTracker(initial_rows=len(df))
 
+        # shortcut: utils is ported to polars, mappings and timestamps are not yet; convert between them
+        # until they are, then drop the from_pandas/to_pandas calls in this method.
+        df = pl.from_pandas(df)
         df = add_row_idx(df, start=row_index_start)
         df = remove_timezones(df)
 
         df = Processor.apply_mappings(
-            df,
+            df.to_pandas(),
             table_config.get("mappings", []),
             data_handler,
             table_config.get("timestamp_columns", {}),
         )
+        df = pl.from_pandas(df)
         tracker.checkpoint("Table mappings", df)
 
         df = normalize_integer_columns(df, table_config.get("normalize_integer_columns", []))
@@ -58,17 +63,17 @@ class Processor:
             df = map_pids_to_ints(df, subject_id_mapping)
             tracker.checkpoint("Subject ID mapping", df)
 
-        df = normalize_code_columns(df)
+        df = normalize_text_columns(df)
 
         df = apply_value_map(df, table_config.get("value_map", {}))
 
-        df = add_timestamp_columns(df, table_config.get("timestamp_columns", {}))
+        df = pl.from_pandas(add_timestamp_columns(df.to_pandas(), table_config.get("timestamp_columns", {})))
 
         df = clean_data(df, tracker=tracker)
 
         validate_subject_id(df)
 
-        return df, tracker.result()
+        return df.to_pandas(), tracker.result()
 
     @staticmethod
     def apply_mappings(
