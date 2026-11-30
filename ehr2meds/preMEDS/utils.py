@@ -69,10 +69,12 @@ def as_integer(df: pl.DataFrame, column: str) -> pl.Expr:
 
 def warn_nulled(df: pl.DataFrame, column: str, result: pl.Expr, reason: str) -> None:
     """Say which values a conversion turned into null, other than nulls, NaN and placeholders."""
-    present = text_values(column) if df.schema[column] == pl.String else pl.col(column).cast(pl.Float64).fill_nan(None)
+    dtype = df.schema[column]
+    present = text_values(column) if dtype == pl.String else pl.col(column)
+    present = present.fill_nan(None) if dtype.is_float() else present
     failed = df.filter(present.is_not_null() & result.is_null())[column]
     if len(failed):
-        examples = failed.cast(pl.String).unique(maintain_order=True).head(5).to_list()
+        examples = [str(value) for value in failed.unique(maintain_order=True).head(5).to_list()]
         logger.warning(f"{len(failed):_} values in {column!r} {reason}, e.g. {examples}")
 
 

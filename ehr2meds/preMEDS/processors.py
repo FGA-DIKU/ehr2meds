@@ -42,8 +42,8 @@ class Processor:
         """
         tracker = DataQualityTracker(initial_rows=len(df))
 
-        # shortcut: utils is ported to polars, mappings and timestamps are not yet; convert between them
-        # until they are, then drop the from_pandas/to_pandas calls in this method.
+        # shortcut: mappings and data_handler are still pandas; convert at their boundaries until they
+        # are ported, then drop the from_pandas/to_pandas calls in this method.
         df = pl.from_pandas(df)
         df = add_row_idx(df, start=row_index_start)
         df = remove_timezones(df)
@@ -67,7 +67,7 @@ class Processor:
 
         df = apply_value_map(df, table_config.get("value_map", {}))
 
-        df = pl.from_pandas(add_timestamp_columns(df.to_pandas(), table_config.get("timestamp_columns", {})))
+        df = add_timestamp_columns(df, table_config.get("timestamp_columns", {}))
 
         df = clean_data(df, tracker=tracker)
 
