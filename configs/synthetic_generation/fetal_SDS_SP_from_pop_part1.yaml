@@ -402,6 +402,18 @@ linked_data:
         type: date_offset
         match:
           anchor: Fødselstidspunkt
+        type: rand_date
+      FoedselsDato_Mor:
+        type: rand_date
+        args:
+          start: 1970
+          end: 2005
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.2
+      Gestationsalder:
+        type: rand_int
         args:
           format: "%Y"
         corruptions:
@@ -593,3 +605,27 @@ linked_data:
       pregnancy_start: {type: choice, file: synthetic_coherence, linked_on: pregnancy_start, hidden: true}
       Fødselstidspunkt: {type: choice, file: synthetic_coherence, linked_on: Fødselstidspunkt, hidden: true}
       mother_birthdate: {type: choice, file: synthetic_coherence, linked_on: mother_birthdate, hidden: true}
+        file: Population
+        linked_on: MOR_CPR
+  t_person:
+  # CPR register: one row per person, here the mothers
+    N: ${N_population}
+    columns:
+      D_FODDATO:
+        type: rand_date
+        args:
+          start: 1970
+          end: 2005
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.05
+      C_KON:
+        type: choice
+        args:
+          options: ["K", "M"]
+    linked_columns:
+      V_PNR:
+        type: choice_unique
+        file: Population
+        linked_on: MOR_CPR
