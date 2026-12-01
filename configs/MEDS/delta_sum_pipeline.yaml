@@ -132,5 +132,11 @@ stages:
   - add_interval_rows:
       header: "## New Month"
       interval: 1mo
+      start_after: ["Diagnosis"]
+  - add_interval_rows:
+      header: "## Two Weeks"
+      interval: 2w
+      start_after: ["Diagnosis//DZ340", "Diagnosis//DZ348A"]
+      end_before: ["Birth outcome"]
   - finalize_MEDS_metadata
   - finalize_MEDS_data

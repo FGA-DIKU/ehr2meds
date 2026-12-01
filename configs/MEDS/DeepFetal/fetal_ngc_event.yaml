@@ -12,6 +12,34 @@ patients_info:
     code: f"Sex//{$sex}"
     time: null
 
+nyfoedte:
+  birth_outcome:
+    code: '"Birth outcome//{$live_born}"'
+    time: $birthdate
+  gestational_age:
+    code: '"Gestational age//{$gestational_age}"'
+    time: $birthdate
+  birth_diagnosis:
+    code: '"Birth diagnosis//{$birth_diagnosis}"'
+    time: $birthdate
+  birth_weight:
+    code: '"Birth weight//{$birth_weight}"'
+    time: $birthdate
+
+mfr: 
+  birth_outcome:
+    code: '"Birth outcome//{$live_born}"'
+    time: $birthdate
+  gestational_age:
+    code: '"Gestational age//{$gestational_age}"'
+    time: $birthdate
+  birth_diagnosis:
+    code: '"Birth diagnosis//{$birth_diagnosis}"'
+    time: $birthdate
+  birth_weight:
+    code: '"Birth weight//{$birth_weight}"'
+    time: $birthdate
+
 # LPR3 diagnoses have no independent timestamp and are conservatively placed
 # at contact end, when the diagnosis is known to have been available.
 diagnoser:

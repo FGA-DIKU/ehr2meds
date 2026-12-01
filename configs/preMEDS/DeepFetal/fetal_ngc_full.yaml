@@ -3,9 +3,9 @@ defaults:
   - /root_config@
   - _self_
 
-chunksize: 5000
+chunksize: 500_000
 
-test: true
+test: false
 
 paths:
   output: ${hydra:run.dir}
@@ -32,6 +32,38 @@ tables:
         datetime: birthdate
       deathdate:
         datetime: deathdate
+
+  nyfoedte:
+    filename: ${paths.SDS_tables_dir}/nyfoedte.csv
+    columns:
+      CPRnummer_Mor: subject_id
+      FoedselsDato_Barn: timestamp
+      Gestationsalder: gestational_age
+      FoedselDiagnose_Mor: birth_diagnosis
+      Vaegt_Barn: birth_weight
+      LevendefoedtDoedfoedt: live_born
+      doso: 
+    timestamp_columns:
+      timestamp:
+        date: timestamp
+    value_map: 
+      LevendefoedtDoedfoedt:
+        1: "Levendefødt"
+        2: "Dødfødt"
+  
+  mfr:
+    filename: ${paths.SDS_tables_dir}/nyfoedte.csv
+    columns:
+      CPR_MODER: subject_id
+      FOEDSELSDATO: timestamp
+      GESTATIONSALDER_DAGE: gestational_age
+      FOEDSELSDIAGNOSE_MOR: birth_diagnosis
+      VAEGT_BARN: birth_weight
+      LEVENDE_ELLER_DOEDFOEDT: live_born
+      doso: 
+    timestamp_columns:
+      timestamp:
+        date: timestamp
 
   diagnoser:
     filename: ${paths.SDS_tables_dir}/diagnoser.csv               

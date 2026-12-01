@@ -5,7 +5,7 @@ defaults:
 
 chunksize: 500_000
 
-test: true
+test: false
 
 paths:
   output: ${hydra:run.dir}
