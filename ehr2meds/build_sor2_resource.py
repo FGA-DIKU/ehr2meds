@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import pandas as pd
+import polars as pl
 from ehr2meds.preMEDS.mappings import normalize_sor_id
 from pathlib import Path
 
@@ -36,10 +37,10 @@ def main() -> None:
         usecols=list(SOURCE_COLUMNS),
         dtype="string",
     ).rename(columns=SOURCE_COLUMNS)
-    source["sor_id"] = normalize_sor_id(source["sor_id"])
+    ids = pl.from_pandas(source[["sor_id", "region"]]).select(normalize_sor_id("sor_id"), normalize_sor_id("region"))
+    source["sor_id"], source["region"] = ids["sor_id"].to_pandas(), ids["region"].to_pandas()
     source["valid_from"] = pd.to_datetime(source["valid_from"], errors="coerce")
     source["valid_to"] = pd.to_datetime(source["valid_to"], errors="coerce")
-    source["region"] = normalize_sor_id(source["region"])
     source["primary_specialty"] = source["primary_specialty"].str.strip().replace("", pd.NA)
     source = source.dropna(subset=["sor_id"]).drop_duplicates()
 

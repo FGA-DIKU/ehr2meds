@@ -61,10 +61,15 @@ def as_number(df: pl.DataFrame, column: str) -> pl.Expr:
 
 def as_integer(df: pl.DataFrame, column: str) -> pl.Expr:
     """Int64 of integer-like values (``5``, ``5.0``, ``"05"``, ``" 5 "``); anything else becomes null."""
-    if df.schema[column].is_integer():
+    dtype = df.schema[column]
+    if dtype.is_integer():
         return pl.col(column).cast(pl.Int64)  # not through Float64, which loses precision above 2**53
     number = as_number(df, column)
-    return pl.when(number % 1 == 0).then(number.cast(pl.Int64))
+    integer = pl.when(number % 1 == 0).then(number.cast(pl.Int64))
+    if dtype == pl.String:
+        # Whole-number text is read directly, for the same reason; Float64 only for text like "5.0".
+        return pl.coalesce(text_values(column).cast(pl.Int64, strict=False), integer)
+    return integer
 
 
 def warn_nulled(df: pl.DataFrame, column: str, result: pl.Expr, reason: str) -> None:
