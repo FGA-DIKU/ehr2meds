@@ -133,12 +133,12 @@ stages:
       _base_stage: add_interval_rows
       header: "## New Month"
       interval: 1mo
-      start_after: ["Diagnosis"]
+      start_after: ["#### Time"]
   - add_interval_fortnight:
       _base_stage: add_interval_rows
       header: "## Two Weeks"
       interval: 2w
-      start_after: ["Diagnosis//DZ340", "Diagnosis//DZ348A"]
+      start_after: ["DZ340", "DZ348A"]
       end_before: ["Birth outcome"]
   - finalize_MEDS_metadata
   - finalize_MEDS_data
