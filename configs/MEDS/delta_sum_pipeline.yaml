@@ -129,11 +129,13 @@ stages:
       header: "### Date"
       delimiter: ${delimiter}
   # Marker when a subject's events cross an interval boundary (e.g. calendar month).
-  - add_interval_rows:
+  - add_interval_months:
+      _base_stage: add_interval_rows
       header: "## New Month"
       interval: 1mo
       start_after: ["Diagnosis"]
-  - add_interval_rows:
+  - add_interval_fortnight:
+      _base_stage: add_interval_rows
       header: "## Two Weeks"
       interval: 2w
       start_after: ["Diagnosis//DZ340", "Diagnosis//DZ348A"]
