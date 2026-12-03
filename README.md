@@ -37,6 +37,8 @@ EHR2MEDS is a tool that formats dumps of Electronic Health Records (EHR) and con
 When a table stores a date and time in separate columns, `timestamp_columns`
 combines them before MEDS conversion. A valid date with no complete valid time
 is retained as a date-precision timestamp at `00:00:00`. A missing date remains null.
+Dates are read day-first from a fixed list of formats (e.g. `2020-01-05`, `05/01/2020`, `05JAN2020`).
+A configured `format` wins; it can be one format or a list tried in order, e.g. `format: ["%d%m%Y", "%Y-%m-%d"]`.
 
 ### Date-aware SOR enrichment
 
@@ -48,13 +50,15 @@ and `specialty` from the official postal region and prioritized specialty.
 Unknown identifiers remain null. If official
 history rows overlap, the row with the latest start date wins.
 
-Each table specifies its source identifier and date columns explicitly:
+Each table adds it as a mapping, naming its SOR identifier and date columns explicitly:
 
 ```yaml
-sor_mapping:
-  source_id_column: sor_id
-  source_date_column: date_start
-  mapping_id_column: sor_id
+mappings:
+  - function: sor
+    source_column: sor_id           # SOR identifier in the table
+    source_date_column: date_start  # date the SOR record must be valid on
+    via_file: sor2_contact_mapping.parquet
+    join_on: sor_id                 # identifier column in the SOR file
 ```
 
 Do note that since this is a temporal mapping, this can change over time. However, this is only

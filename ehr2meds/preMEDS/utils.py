@@ -61,7 +61,7 @@ def as_number(df: pl.DataFrame, column: str) -> pl.Expr:
     """Float64 of a numeric, bool or text column; text that isn't a number and NaN become null."""
     dtype = df.schema[column]
     if dtype == pl.String:
-        return text_values(column).cast(pl.Float64, strict=False)
+        return text_values(column).cast(pl.Float64, strict=False).fill_nan(None)
     if dtype.is_numeric() or dtype == pl.Boolean:
         return pl.col(column).cast(pl.Float64).fill_nan(None)
     raise ValueError(f"Column {column!r} of type {dtype} cannot be read as numbers")
@@ -73,7 +73,8 @@ def as_integer(df: pl.DataFrame, column: str) -> pl.Expr:
     if dtype.is_integer():
         return pl.col(column).cast(pl.Int64)  # not through Float64, which loses precision above 2**53
     number = as_number(df, column)
-    integer = pl.when(number % 1 == 0).then(number.cast(pl.Int64))
+    # Non-strict: infinity and numbers beyond the Int64 range become null instead of stopping the run.
+    integer = pl.when(number % 1 == 0).then(number.cast(pl.Int64, strict=False))
     if dtype == pl.String:
         # Whole-number text is read directly, for the same reason; Float64 only for text like "5.0".
         return pl.coalesce(text_values(column).cast(pl.Int64, strict=False), integer)

@@ -173,3 +173,11 @@ def test_remove_timezones_converts_to_local_time():
 def test_map_pids_to_ints_rejects_float_ids():
     with pytest.raises(ValueError, match="store them as text or integers"):
         utils.map_pids_to_ints(pl.DataFrame({"subject_id": [101.0, None]}), {"101": 0})
+
+
+def test_normalize_integer_columns_nulls_numbers_that_are_not_int64(caplog):
+    df = pl.DataFrame({"c": ["5", "1e5", "nan", "inf", "1e20"], "f": [5.0, 1e5, float("nan"), float("inf"), 1e20]})
+    with caplog.at_level(logging.WARNING):
+        out = utils.normalize_integer_columns(df, ["c", "f"])
+    assert out["c"].to_list() == out["f"].to_list() == [5, 100_000, None, None, None]  # 1e20 is beyond Int64
+    assert "3 values in 'c' are not integers" in caplog.text

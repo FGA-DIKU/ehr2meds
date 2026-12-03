@@ -26,8 +26,11 @@ def add_timestamp_columns(df: pl.DataFrame, timestamp_config: dict) -> pl.DataFr
     return df
 
 
-def parse_date(df: pl.DataFrame, column: str, date_format: str | None) -> pl.Expr:
-    """Midnight of each date; values that match no format become null."""
+def parse_date(df: pl.DataFrame, column: str, date_format) -> pl.Expr:
+    """Midnight of each date; values that match no format become null.
+
+    ``date_format`` is one format or a list tried in order; without it, DATE_FORMATS are tried.
+    """
     dtype = df.schema[column]
     if dtype == pl.Date or isinstance(dtype, pl.Datetime):
         return pl.col(column).cast(pl.Date).cast(pl.Datetime("us"))
@@ -36,7 +39,9 @@ def parse_date(df: pl.DataFrame, column: str, date_format: str | None) -> pl.Exp
 
     values = text_values(column)
     if date_format:
-        return values.str.to_datetime(date_format, strict=False, time_unit="us").dt.date().cast(pl.Datetime("us"))
+        formats = [date_format] if isinstance(date_format, str) else date_format
+        parsed = (values.str.to_datetime(fmt, strict=False, time_unit="us").dt.date() for fmt in formats)
+        return pl.coalesce(parsed).cast(pl.Datetime("us"))
     # A trailing time of day is ignored: "2020-01-05 13:45", "2020-01-05T13:45", SAS "05JAN2020:13:45:00".
     values = values.str.replace(r"[ T:]\d{1,2}:\d{2}.*$", "")
     return pl.coalesce(values.str.to_date(fmt, strict=False) for fmt in DATE_FORMATS).cast(pl.Datetime("us"))

@@ -6,6 +6,7 @@ import polars as pl
 import pyarrow as pa
 import pytest
 from ehr2meds.preMEDS.timestamps import add_timestamp_columns
+from omegaconf import OmegaConf
 from tests.legacy_pandas import timestamps as legacy
 from tests.parity import assert_same
 
@@ -48,6 +49,13 @@ def test_a_time_of_day_in_the_date_is_ignored():
 
 def test_configured_format_wins():
     assert timestamps({"d": ["01052020", "2020-01-05"]}, {"date": "d", "format": "%m%d%Y"}) == [D(2020, 1, 5), None]
+
+
+def test_a_list_of_formats_is_tried_in_order():
+    # A ListConfig, as Hydra passes it, not a Python list.
+    formats = OmegaConf.create(["%d%m%Y", "%Y-%m-%d"])
+    days = timestamps({"d": ["05012020", "2020-01-06", ".", "2020/01/07"]}, {"date": "d", "format": formats})
+    assert days == [D(2020, 1, 5), D(2020, 1, 6), None, None]
 
 
 def test_bad_dates_give_a_null_timestamp_and_a_warning(caplog):

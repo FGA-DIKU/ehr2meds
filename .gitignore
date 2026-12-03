@@ -4,3 +4,11 @@
 __pycache__/
 
 data/
+*.log
+outputs/
+multirun/
+.DS_Store
+.venv/
+build/
+dist/
+.ipynb_checkpoints/
