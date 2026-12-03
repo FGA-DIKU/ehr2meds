@@ -18,7 +18,7 @@ def extractor(tmp_path, tables=None, subject_id_mapping=None):
         "test": False,
         "num_workers": 2,
         "subject_id_mapping": subject_id_mapping,
-        "tables": tables or {},
+        "tables": tables if tables is not None else {},
     }
     return PREMEDSExtractor(OmegaConf.create(cfg))
 

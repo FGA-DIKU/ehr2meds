@@ -15,7 +15,7 @@ TABLE = pa.table(
 def write(directory, table, csv=None):
     directory.mkdir()
     pq.write_table(table, directory / "t.parquet")
-    (directory / "u.csv").write_text(csv or "a,b\n1,x\n2,y\n")
+    (directory / "u.csv").write_text(csv if csv is not None else "a,b\n1,x\n2,y\n")
     return directory
 
 

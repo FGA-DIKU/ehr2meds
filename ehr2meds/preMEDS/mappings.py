@@ -27,7 +27,7 @@ def apply_mapping(
         raise ValueError(f"Mapping on {source_col!r}: how must be 'inner' or 'left', not {how!r}")
     if not target_columns:
         raise ValueError("target_columns must contain at least one column")
-    outputs = {source: output or source for source, output in target_columns.items()}
+    outputs = {source: output if output is not None else source for source, output in target_columns.items()}
     if len(set(outputs.values())) != len(outputs):
         raise ValueError("Mapped columns must have unique output names")
     numeric = df.schema[source_col].is_numeric() or map_table.schema[join_col].is_numeric()
