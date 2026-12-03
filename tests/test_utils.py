@@ -168,3 +168,8 @@ def test_remove_timezones_converts_to_local_time():
     assert out.schema["datetime_tz"] == pl.Datetime("us")
     assert out["datetime_tz"][:2].to_list() == [dt.datetime(2020, 1, 6, 0, 30), None]  # 23:30 UTC is 00:30 in Copenhagen
     assert out["text"].equals(as_polars(edge_case_table("text"))["text"])
+
+
+def test_map_pids_to_ints_rejects_float_ids():
+    with pytest.raises(ValueError, match="store them as text or integers"):
+        utils.map_pids_to_ints(pl.DataFrame({"subject_id": [101.0, None]}), {"101": 0})

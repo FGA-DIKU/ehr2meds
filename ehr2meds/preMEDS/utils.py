@@ -22,12 +22,20 @@ def add_row_idx(df: pl.DataFrame, start: int = 0) -> pl.DataFrame:
 
 def map_pids_to_ints(df: pl.DataFrame, subject_id_mapping: Dict[str, int]) -> pl.DataFrame:
     """Map patient IDs to integers by their exact text; rows with IDs not in the mapping are dropped."""
-    ids = df[SUBJECT_ID].cast(pl.String)
+    ids = df.select(subject_id_text(df, SUBJECT_ID)).to_series()
     mapped = ids.replace_strict(subject_id_mapping, default=None, return_dtype=pl.Int64)
     missing = ids.filter(mapped.is_null())
     if len(missing):
         logger.warning(f"Dropping {len(missing):_} rows with {missing.n_unique():_} subject IDs that are not in the mapping")
     return df.with_columns(mapped.alias(SUBJECT_ID)).drop_nulls(SUBJECT_ID)
+
+
+def subject_id_text(df: pl.DataFrame, column: str) -> pl.Expr:
+    """Patient IDs as exact text. Float IDs are an error: a float may not hold the ID as it was written."""
+    dtype = df.schema[column]
+    if dtype.is_float():
+        raise ValueError(f"Subject IDs in {column!r} are stored as {dtype}; store them as text or integers")
+    return pl.col(column).cast(pl.String)
 
 
 def clean_data(df: pl.DataFrame, tracker) -> pl.DataFrame:

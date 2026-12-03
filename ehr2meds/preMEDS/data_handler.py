@@ -70,7 +70,7 @@ class DataHandler:
 
         logger.info(f"Saving {filename} with {len(df):_} rows")
         os.makedirs(self.output_dir, exist_ok=True)
-        path = os.path.join(self.output_dir, f"{filename}.{self.write_file_type}")
+        path = self.path(filename)
         first = filename not in self.writers
 
         if self.write_file_type == "parquet":
@@ -84,6 +84,10 @@ class DataHandler:
             df.write_csv(self.writers[filename], include_header=first, datetime_format="%Y-%m-%d %H:%M:%S%.f")
         else:
             raise ValueError(f"Filetype {self.write_file_type} not implemented.")
+
+    def path(self, filename: str) -> str:
+        """Where ``save`` writes the output file of this name."""
+        return os.path.join(self.output_dir, f"{filename}.{self.write_file_type}")
 
     def close(self):
         """Close all open output files."""
