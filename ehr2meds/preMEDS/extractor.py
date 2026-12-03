@@ -1,4 +1,5 @@
 import logging
+import polars as pl
 from ehr2meds.preMEDS.data_handler import DataHandler
 from ehr2meds.preMEDS.data_quality import (
     format_data_quality_summary,
@@ -47,7 +48,8 @@ def process_single_table_worker(args):
             next_row_idx += len(chunk)
             data_handler.save(processed_chunk, table_name)
 
-            summary.append([table_config["filename"], row_result, processed_chunk])
+            # shortcut: data_quality still counts nulls with pandas; drop to_pandas when it is ported.
+            summary.append([table_config["filename"], row_result, processed_chunk.to_pandas()])
 
             if test:
                 break
@@ -98,7 +100,9 @@ class PREMEDSExtractor:
         map_col = self.cfg.subject_id_mapping.mapping_id_col
         cols = {id_col: None} | ({map_col: None} if map_col is not None else {})
         df = (
+            # shortcut: this method is still pandas; drop the to_pandas/from_pandas calls when it is ported.
             self.data_handler.load(self.cfg.subject_id_mapping.file, cols=cols)
+            .to_pandas()
             .dropna(subset=[id_col], how="any")
             .drop_duplicates(subset=[id_col])
         )
@@ -116,7 +120,7 @@ class PREMEDSExtractor:
         subject_id_mapping = dict(zip(df[id_col], df[map_col]))
 
         # Save the mapping for reference.
-        self.data_handler.save(df, "subject_id_mapping")
+        self.data_handler.save(pl.from_pandas(df), "subject_id_mapping")
 
         return subject_id_mapping
 

@@ -1,9 +1,10 @@
 import logging
 import os
-import pandas as pd
+import polars as pl
 import pyarrow as pa
+import pyarrow.csv as pv
 import pyarrow.parquet as pq
-from typing import Mapping, Optional
+from typing import Iterator, Mapping, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -11,10 +12,13 @@ logger = logging.getLogger(__name__)
 class DataHandler:
     """Handles data loading and saving operations.
 
+    CSV columns are read as text, so values such as "0123" and "NA" are kept as written; only empty fields are null.
+    Parquet columns keep their stored types. Both are read through pyarrow, so every chunk of a file has the same types.
+
     Args:
         output_dir: Directory path for output files
         write_file_type: Type of files to write (e.g. 'csv', 'parquet')
-        chunksize: Optional size of chunks for processing large files
+        chunksize: Number of rows per chunk when reading large files
     """
 
     def __init__(
@@ -28,33 +32,36 @@ class DataHandler:
         self.chunksize = chunksize
         self.writers = {}
 
-    def load(self, filename: str, cols: Mapping[str, Optional[str]]) -> pd.DataFrame:
-        rename = {k: v for k, v in cols.items() if v is not None}
+    def load(self, filename: str, cols: Mapping[str, Optional[str]]) -> pl.DataFrame:
         if filename.endswith(".parquet"):
-            return pd.read_parquet(filename, columns=list(cols)).rename(columns=rename)
+            table = pq.read_table(filename, columns=list(cols))
         elif filename.endswith((".csv", ".asc")):
-            return pd.read_csv(filename, usecols=list(cols), engine="python").rename(columns=rename)
+            table = pv.read_csv(filename, convert_options=csv_options(cols))
+        else:
+            raise ValueError(f"Unsupported file type: {filename}")
+        return renamed(table, cols)
+
+    def load_chunks(self, filename: str, cols: Mapping[str, Optional[str]]) -> Iterator[pl.DataFrame]:
+        if filename.endswith(".parquet"):
+            for batch in pq.ParquetFile(filename).iter_batches(columns=list(cols), batch_size=self.chunksize):
+                yield renamed(batch, cols)
+        elif filename.endswith((".csv", ".asc")):
+            # The CSV reader yields blocks of bytes; collect them into chunks of at least chunksize rows.
+            pending, rows = [], 0
+            for batch in pv.open_csv(filename, convert_options=csv_options(cols)):
+                pending.append(batch)
+                rows += batch.num_rows
+                if rows >= self.chunksize:
+                    yield renamed(pa.Table.from_batches(pending), cols)
+                    pending, rows = [], 0
+            if rows:
+                yield renamed(pa.Table.from_batches(pending), cols)
         else:
             raise ValueError(f"Unsupported file type: {filename}")
 
-    def load_chunks(self, filename: str, cols: Mapping[str, Optional[str]]):
-        rename = {k: v for k, v in cols.items() if v is not None}
-        if filename.endswith(".parquet"):
-            pf = pq.ParquetFile(filename)
-            for batch in pf.iter_batches(columns=list(cols), batch_size=self.chunksize):
-                yield batch.to_pandas().rename(columns=rename)
-        elif filename.endswith((".csv", ".asc")):
-            for chunk in pd.read_csv(filename, usecols=list(cols), chunksize=self.chunksize, engine="python"):
-                yield chunk.rename(columns=rename)
-        else:
-            raise ValueError(f"Unsupported file type: {filename}")
-
-    def save(self, df: pd.DataFrame, filename: str) -> None:
-        """
-        Save processed data incrementally to a single Parquet file.
-        """
-
-        if df.empty:
+    def save(self, df: pl.DataFrame, filename: str) -> None:
+        """Append a chunk to the output file; the first chunk of each file in this run replaces any old file."""
+        if df.is_empty():
             logger.warning(f"Empty DataFrame for {filename}, skipping save")
             return
 
@@ -62,34 +69,49 @@ class DataHandler:
             raise AttributeError("output_dir is not set")
 
         logger.info(f"Saving {filename} with {len(df):_} rows")
-
         os.makedirs(self.output_dir, exist_ok=True)
-
         path = os.path.join(self.output_dir, f"{filename}.{self.write_file_type}")
+        first = filename not in self.writers
 
         if self.write_file_type == "parquet":
-            table = pa.Table.from_pandas(df, preserve_index=False)
-
-            if filename not in self.writers:
+            table = df.to_arrow()
+            if first:
                 self.writers[filename] = pq.ParquetWriter(path, table.schema, compression="snappy")
-
-            self.writers[filename].write_table(table)
-
+            self.writers[filename].write_table(matching_schema(table, self.writers[filename].schema, filename))
         elif self.write_file_type == "csv":
-            if not os.path.exists(path):
-                df.to_csv(path, index=False)
-            else:
-                df.to_csv(path, index=False, mode="a", header=False)
-
+            if first:
+                self.writers[filename] = open(path, "w")
+            df.write_csv(self.writers[filename], include_header=first, datetime_format="%Y-%m-%d %H:%M:%S%.f")
         else:
             raise ValueError(f"Filetype {self.write_file_type} not implemented.")
 
     def close(self):
-        """
-        Close all open Parquet writers.
-        """
-
+        """Close all open output files."""
         for writer in self.writers.values():
             writer.close()
-
         self.writers.clear()
+
+
+def csv_options(cols: Mapping[str, Optional[str]]) -> pv.ConvertOptions:
+    """Read only the configured columns, all as text; only empty fields are null."""
+    return pv.ConvertOptions(
+        include_columns=list(cols),
+        column_types={column: pa.string() for column in cols},
+        null_values=[""],
+        strings_can_be_null=True,
+    )
+
+
+def renamed(data: pa.Table | pa.RecordBatch, cols: Mapping[str, Optional[str]]) -> pl.DataFrame:
+    return pl.from_arrow(data).rename({source: target for source, target in cols.items() if target is not None})
+
+
+def matching_schema(table: pa.Table, schema: pa.Schema, filename: str) -> pa.Table:
+    """Cast a chunk to the schema of the file's first chunk, e.g. a column that is all null in this chunk."""
+    try:
+        return table.cast(schema)
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError, ValueError) as error:
+        differing = [
+            f"{old.name}: {old.type} -> {new.name}: {new.type}" for old, new in zip(schema, table.schema) if old != new
+        ]
+        raise ValueError(f"A chunk of {filename!r} does not match the earlier chunks: {differing}") from error

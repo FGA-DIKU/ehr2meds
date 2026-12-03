@@ -41,9 +41,6 @@ class Processor:
         """
         tracker = DataQualityTracker(initial_rows=len(df))
 
-        # shortcut: data_handler is still pandas; convert at its boundaries (here, the return and
-        # get_mapping_table) until it is ported.
-        df = pl.from_pandas(df)
         df = add_row_idx(df, start=row_index_start)
         df = remove_timezones(df)
 
@@ -71,7 +68,7 @@ class Processor:
 
         validate_subject_id(df)
 
-        return df.to_pandas(), tracker.result()
+        return df, tracker.result()
 
     @staticmethod
     def apply_mappings(
@@ -130,4 +127,4 @@ class Processor:
 
         cols = dict.fromkeys((mapping["join_on"], *target_columns))
 
-        return pl.from_pandas(data_handler.load(str(filename), cols=cols))
+        return data_handler.load(str(filename), cols=cols)
