@@ -86,7 +86,12 @@ def warn_nulled(df: pl.DataFrame, column: str, result: pl.Expr, reason: str) -> 
     dtype = df.schema[column]
     present = text_values(column) if dtype == pl.String else pl.col(column)
     present = present.fill_nan(None) if dtype.is_float() else present
-    failed = df.filter(present.is_not_null() & result.is_null())[column]
+    warn_where(df, column, present.is_not_null() & result.is_null(), reason)
+
+
+def warn_where(df: pl.DataFrame, column: str, condition: pl.Expr, reason: str) -> None:
+    """Say how many values of the column meet the condition, with examples."""
+    failed = df.filter(condition)[column]
     if len(failed):
         examples = [str(value) for value in failed.unique(maintain_order=True).head(5).to_list()]
         logger.warning(f"{len(failed):_} values in {column!r} {reason}, e.g. {examples}")

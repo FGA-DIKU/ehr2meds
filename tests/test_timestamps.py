@@ -27,7 +27,7 @@ def timestamps(columns: dict, config: dict) -> list:
             {"date": "d", "time": "t"},
         ),
         ({"d": ["2020-01-05"] * 4, "h": [8, 23, None, 0], "m": [30, 59, 15, None]}, {"date": "d", "hour": "h", "minute": "m"}),
-        ({"d": pa.array([D(2020, 1, 5, 13, 45), None], pa.timestamp("us"))}, {"date": "d"}),
+        ({"d": pa.array([D(2020, 1, 5), None], pa.timestamp("us"))}, {"date": "d"}),
     ],
 )
 def test_matches_pandas_on_clean_input(columns, config):
@@ -42,9 +42,32 @@ def test_every_known_date_format_is_read_day_first():
     assert timestamps({"d": dates}, {"date": "d"}) == [D(2020, 1, 5)] * len(dates)
 
 
-def test_a_time_of_day_in_the_date_is_ignored():
-    dates = ["2020-01-05 13:45:00", "2020-01-05T13:45", "05JAN2020:13:45:00"]
-    assert timestamps({"d": dates}, {"date": "d"}) == [D(2020, 1, 5)] * 3
+def test_a_time_of_day_in_the_date_is_kept_without_a_separate_time(caplog):
+    dates = ["2020-01-05 13:45:00", "2020-01-05T13:45", "05JAN2020:13:45:00", "2020-01-05 25:00", "2020-01-05"]
+    with caplog.at_level(logging.WARNING):
+        out = timestamps({"d": dates}, {"date": "d"})
+    assert out == [D(2020, 1, 5, 13, 45)] * 3 + [D(2020, 1, 5)] * 2
+    assert "1 values in 'd' have a time of day that can't be read" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "dates, config",
+    [
+        (pa.array([D(2020, 1, 5, 13, 45)], pa.timestamp("ns")), {"date": "d"}),
+        (["05012020 13:45"], {"date": "d", "format": "%d%m%Y %H:%M"}),
+    ],
+    ids=["datetime column", "configured format"],
+)
+def test_datetimes_keep_their_time(dates, config):
+    assert timestamps({"d": dates}, config) == [D(2020, 1, 5, 13, 45)]
+
+
+def test_a_separate_time_wins_and_the_date_columns_own_time_is_reported(caplog):
+    dates = ["2020-01-05 13:45", "2020-01-05 00:00", "2020-01-05", "2020-01-05 25:00"]
+    with caplog.at_level(logging.WARNING):
+        out = timestamps({"d": dates, "h": ["9"] * 4}, {"date": "d", "hour": "h"})
+    assert out == [D(2020, 1, 5, 9)] * 4
+    assert "2 values in 'd' have a time of day, which is ignored because 'h' is configured" in caplog.text
 
 
 def test_configured_format_wins():

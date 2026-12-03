@@ -87,7 +87,8 @@ def add_sor_attributes(df: pl.DataFrame, sor_table: pl.DataFrame, config: dict) 
     contacts = df.select(sor_column, date_column).unique(maintain_order=True)
     contacts = contacts.with_columns(
         normalize_sor_id(sor_column).alias("__sor_id"),
-        parse_date(contacts, date_column, config.get("date_format")).alias("__date"),
+        # The day only: SOR periods are compared by date.
+        parse_date(contacts, date_column, config.get("date_format"))[0].alias("__date"),
     )
     sor = sor_table.select(
         normalize_sor_id(config["join_on"]).alias("__sor_id"),
