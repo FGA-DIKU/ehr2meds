@@ -120,6 +120,11 @@ class PREMEDSExtractor:
         conflicting = df.filter(pl.col(id_col).is_duplicated())[id_col].unique(maintain_order=True)
         if len(conflicting):
             raise ValueError(f"Subject IDs with more than one {map_col!r} value, e.g. {conflicting.head(5).to_list()}")
+        if map_col:
+            # Two subject IDs with one value would be merged into one patient.
+            shared = df.filter(pl.col(map_col).is_duplicated())[map_col].unique(maintain_order=True)
+            if len(shared):
+                raise ValueError(f"{map_col!r} values shared by more than one subject ID, e.g. {shared.head(5).to_list()}")
         logger.info(f"Number of patients in dataframe: {df.height}")
 
         if not map_col:

@@ -53,6 +53,14 @@ def test_mapping_values_that_are_not_integers_are_an_error(tmp_path, value):
         extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping()
 
 
+def test_subject_ids_sharing_a_mapping_value_are_an_error(tmp_path):
+    # "9007199254740993.0" rounds to 2**53 through Float64, so it collides with B.
+    values = ["5", "9007199254740992", "9007199254740993.0", "5.0"]
+    config = population(tmp_path, {"id": ["A", "B", "C", "D"], "m": values}) | {"mapping_id_col": "m"}
+    with pytest.raises(ValueError, match=r"'m' values shared by more than one subject ID, e\.g\. \[5, 9007199254740992\]"):
+        extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping()
+
+
 def test_subject_id_with_two_mapping_values_is_an_error(tmp_path):
     config = population(tmp_path, {"id": ["A", "A", "B", "B"], "m": [1, 2, 3, 3]}) | {"mapping_id_col": "m"}
     with pytest.raises(ValueError, match=r"more than one 'm' value, e\.g\. \['A'\]"):
