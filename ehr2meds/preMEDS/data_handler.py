@@ -87,7 +87,7 @@ class DataHandler:
             self.writers[filename].write_table(matching_schema(table, self.writers[filename].schema, filename))
         elif self.write_file_type == "csv":
             if first:
-                self.writers[filename] = open(path, "w")
+                self.writers[filename] = open(path, "wb")  # polars writes UTF-8 bytes, whatever the platform encoding
             df.write_csv(self.writers[filename], include_header=first, datetime_format="%Y-%m-%d %H:%M:%S%.f")
         else:
             raise ValueError(f"Filetype {self.write_file_type} not implemented.")
