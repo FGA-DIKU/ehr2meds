@@ -74,3 +74,13 @@ def test_unsupported_file_types(tmp_path):
         DataHandler().load(str(tmp_path / "t.xlsx"), {"a": None})
     with pytest.raises(ValueError, match="Unsupported"):
         next(DataHandler().load_chunks(str(tmp_path / "t.xlsx"), {"a": None}))
+
+
+def test_csv_values_may_span_lines_across_reader_blocks(tmp_path):
+    path = tmp_path / "t.csv"
+    rows = 40_000  # over pyarrow's 1 MiB block, so some value spans a block boundary
+    path.write_text("id,text\n" + "".join(f'{i},"first line\nsecond line"\n' for i in range(rows)))
+    handler = DataHandler(chunksize=rows)
+    cols = {"id": None, "text": None}
+    for df in (handler.load(str(path), cols), pl.concat(handler.load_chunks(str(path), cols))):
+        assert df.height == rows and df["text"].unique().to_list() == ["first line\nsecond line"]

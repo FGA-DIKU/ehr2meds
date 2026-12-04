@@ -13,6 +13,7 @@ class DataHandler:
     """Handles data loading and saving operations.
 
     CSV columns are read as text, so values such as "0123" and "NA" are kept as written; only empty fields are null.
+    Quoted CSV values may span lines.
     Parquet columns keep their stored types. Both are read through pyarrow, so every chunk of a file has the same types.
 
     Args:
@@ -36,7 +37,9 @@ class DataHandler:
         if filename.endswith(".parquet"):
             table = pq.read_table(filename, columns=list(cols))
         elif filename.endswith((".csv", ".asc")):
-            table = pv.read_csv(filename, convert_options=csv_options(cols))
+            table = pv.read_csv(
+                filename, parse_options=pv.ParseOptions(newlines_in_values=True), convert_options=csv_options(cols)
+            )
         else:
             raise ValueError(f"Unsupported file type: {filename}")
         return renamed(table, cols)
@@ -48,7 +51,9 @@ class DataHandler:
         elif filename.endswith((".csv", ".asc")):
             # The CSV reader yields blocks of bytes; collect them into chunks of at least chunksize rows.
             pending, rows = [], 0
-            for batch in pv.open_csv(filename, convert_options=csv_options(cols)):
+            for batch in pv.open_csv(
+                filename, parse_options=pv.ParseOptions(newlines_in_values=True), convert_options=csv_options(cols)
+            ):
                 pending.append(batch)
                 rows += batch.num_rows
                 if rows >= self.chunksize:
