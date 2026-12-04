@@ -148,6 +148,9 @@ class PREMEDSExtractor:
         try:
             with context.Pool(self.cfg.num_workers, initializer=log_to_queue, initargs=(queue, root.level)) as pool:
                 worker_results = pool.map(process_single_table_worker, worker_tasks)
+                # Let the workers exit and flush their log records; leaving the block would terminate them.
+                pool.close()
+                pool.join()
         finally:
             listener.stop()
 
