@@ -1,9 +1,11 @@
 import logging
 import os
 import polars as pl
+import polars.selectors as cs
 import pyarrow as pa
 import pyarrow.csv as pv
 import pyarrow.parquet as pq
+from ehr2meds.preMEDS.utils import remove_timezones
 from typing import Iterator, Mapping, Optional
 
 logger = logging.getLogger(__name__)
@@ -112,7 +114,13 @@ def csv_options(cols: Mapping[str, Optional[str]]) -> pv.ConvertOptions:
 
 
 def renamed(data: pa.Table | pa.RecordBatch, cols: Mapping[str, Optional[str]]) -> pl.DataFrame:
-    return pl.from_arrow(data).rename({source: target for source, target in cols.items() if target is not None})
+    """Rename the columns; categorical columns become text, and datetimes local time without a timezone."""
+    df = pl.from_arrow(data).rename({source: target for source, target in cols.items() if target is not None})
+    # A Parquet column gets this type only when it has no value in the whole file.
+    empty = [column for column, dtype in df.schema.items() if dtype == pl.Null]
+    if empty:
+        raise ValueError(f"Columns {empty} have no values in the whole file; remove them from the config")
+    return remove_timezones(df.with_columns(cs.by_dtype(pl.Categorical, pl.Enum).cast(pl.String)))
 
 
 def matching_schema(table: pa.Table, schema: pa.Schema, filename: str) -> pa.Table:

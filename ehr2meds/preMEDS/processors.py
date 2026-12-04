@@ -10,7 +10,6 @@ from ehr2meds.preMEDS.utils import (
     map_pids_to_ints,
     normalize_integer_columns,
     normalize_text_columns,
-    remove_timezones,
     validate_subject_id,
 )
 from pathlib import Path
@@ -29,20 +28,20 @@ class Processor:
         """Process the table.
 
         1. Add row index to input tables
-        2. Remove timezone information from timezone-aware datetime columns
-        3. OPTIONAL: Apply table mappings
-        4. OPTIONAL: Normalize integer columns
-        5. OPTIONAL: Apply pid integer mapping
-        6. Normalize text columns
-        7. OPTIONAL: Apply value mappings
-        8. OPTIONAL: Construct timestamps from date and time columns
-        9. Clean data
-        10. Validate subject_id column
+        2. OPTIONAL: Apply table mappings
+        3. OPTIONAL: Normalize integer columns
+        4. OPTIONAL: Apply pid integer mapping
+        5. Normalize text columns
+        6. OPTIONAL: Apply value mappings
+        7. OPTIONAL: Construct timestamps from date and time columns
+        8. Clean data
+        9. Validate subject_id column
+
+        Timezones are already removed when the table and mapping files are loaded.
         """
         tracker = DataQualityTracker(initial_rows=len(df))
 
         df = add_row_idx(df, start=row_index_start)
-        df = remove_timezones(df)
 
         df = Processor.apply_mappings(
             df,

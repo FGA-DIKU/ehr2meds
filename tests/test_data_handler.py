@@ -84,3 +84,22 @@ def test_csv_values_may_span_lines_across_reader_blocks(tmp_path):
     cols = {"id": None, "text": None}
     for df in (handler.load(str(path), cols), pl.concat(handler.load_chunks(str(path), cols))):
         assert df.height == rows and df["text"].unique().to_list() == ["first line\nsecond line"]
+
+
+def test_parquet_categorical_becomes_text_and_timezones_become_local_time(tmp_path):
+    path = tmp_path / "t.parquet"
+    utc = pa.array([dt.datetime(2020, 1, 5, 23, 30)], pa.timestamp("us", tz="UTC"))
+    pq.write_table(pa.table({"c": pa.array(["A"]).dictionary_encode(), "t": utc}), path)
+    for df in (
+        DataHandler().load(str(path), {"c": None, "t": None}),
+        *DataHandler().load_chunks(str(path), {"c": None, "t": None}),
+    ):
+        assert df.schema == {"c": pl.String, "t": pl.Datetime("us")}
+        assert df.row(0) == ("A", dt.datetime(2020, 1, 6, 0, 30))  # Copenhagen time
+
+
+def test_a_column_without_values_in_the_whole_file_is_an_error(tmp_path):
+    path = tmp_path / "t.parquet"
+    pq.write_table(pa.table({"a": [1], "empty": pa.nulls(1)}), path)
+    with pytest.raises(ValueError, match=r"\['gone'\] have no values"):
+        DataHandler().load(str(path), {"a": None, "empty": "gone"})
