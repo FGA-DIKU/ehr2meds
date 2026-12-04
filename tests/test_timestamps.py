@@ -81,6 +81,14 @@ def test_a_list_of_formats_is_tried_in_order():
     assert days == [D(2020, 1, 5), D(2020, 1, 6), None, None]
 
 
+def test_two_digit_years_are_not_read_without_a_configured_format(caplog):
+    dates = ["05/01/20", "05.01.20", "31/12/99", "05JAN20", "05/01/2020"]
+    with caplog.at_level(logging.WARNING):
+        out = timestamps({"d": dates}, {"date": "d"})
+    assert out == [None] * 4 + [D(2020, 1, 5)]  # not year 20 or 0005-01-20
+    assert "4 values in 'd' match no date format" in caplog.text
+
+
 def test_bad_dates_give_a_null_timestamp_and_a_warning(caplog):
     with caplog.at_level(logging.WARNING):
         out = timestamps({"d": ["2020-01-05", "31/02/2020", "garbage", None]}, {"date": "d"})

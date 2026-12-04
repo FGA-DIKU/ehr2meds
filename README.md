@@ -39,7 +39,7 @@ combines them before MEDS conversion. A valid date with no complete valid time
 is retained as a date-precision timestamp at `00:00:00`. A missing date remains null.
 Without a separate time, a time stored in the date column itself (`2020-01-05 13:45`, or a datetime column) is kept.
 With a separate time, the date column only gives the day; a time stored in it is ignored with a warning.
-Dates are read day-first from a fixed list of formats (e.g. `2020-01-05`, `05/01/2020`, `05JAN2020`).
+Dates are read day-first from a fixed list of formats with four-digit years (e.g. `2020-01-05`, `05/01/2020`, `05JAN2020`).
 A configured `format` wins; it can be one format or a list tried in order, e.g. `format: ["%d%m%Y", "%Y-%m-%d"]`.
 
 ### Date-aware SOR enrichment

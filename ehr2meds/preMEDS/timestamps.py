@@ -3,8 +3,8 @@
 import polars as pl
 from ehr2meds.preMEDS.utils import as_integer, text_values, warn_nulled, warn_where
 
-# Tried in order when no format is configured. Separated dates are day-first (Danish standard); the
-# year-first shapes can't be mistaken for them, so the order can't produce a wrong date.
+# Tried in order when no format is configured. Separated dates are day-first (Danish standard). Years must have
+# four digits, so the year-first shapes can't be mistaken for them and the order can't produce a wrong date.
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d%b%Y")
 
 
@@ -60,7 +60,9 @@ def parse_date(df: pl.DataFrame, column: str, date_format) -> tuple[pl.Expr, pl.
         return split_datetime(pl.coalesce(values.str.to_datetime(fmt, strict=False, time_unit="us") for fmt in formats))
     # A time of day at the end: "2020-01-05 13:45", "2020-01-05T13:45", SAS "05JAN2020:13:45:00".
     trailing_time = r"[ T:](\d{1,2}:\d{2}.*)$"
-    day = pl.coalesce(values.str.replace(trailing_time, "").str.to_date(fmt, strict=False) for fmt in DATE_FORMATS)
+    dates = (values.str.replace(trailing_time, "").str.to_date(fmt, strict=False) for fmt in DATE_FORMATS)
+    # %Y also reads 1-3 digit years: "05/01/20" would be 0005-01-20. Two-digit years need a configured %y format.
+    day = pl.coalesce(pl.when(date.dt.year() >= 1000).then(date) for date in dates)
     time_text = values.str.extract(trailing_time, 1)
     return day.cast(pl.Datetime("us")), as_duration(time_from_text(time_text)), time_text.is_not_null()
 
