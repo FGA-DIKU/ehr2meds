@@ -3,7 +3,8 @@
     python -m tests.compare_outputs <main_output_dir> <polars_output_dir>
 
 Tables are streamed, so billion-row outputs fit in memory. Per table it compares the row count, the column
-names and types, each column's null count, and an order-independent fingerprint of each column's values.
+names and types, each column's null count, and order-independent fingerprints of each column's values and of whole
+rows, so values that moved to another row (e.g. a code on the wrong patient) are caught too.
 Row order is not compared. Delete together with tests/legacy_pandas once the port is merged.
 """
 
@@ -27,6 +28,7 @@ def profile(path: Path) -> tuple[pl.Schema, dict]:
         pl.len().alias("rows"),
         *(pl.col(c).null_count().alias(f"nulls {c}") for c in schema),
         *(pl.col(c).hash(seed=0).sum().alias(f"values {c}") for c in schema),
+        pl.struct(sorted(schema)).hash(seed=0).sum().alias("row values"),
     )
     return schema, stats.collect().row(0, named=True)
 
@@ -50,6 +52,9 @@ def compare_tables(expected: Path, actual: Path) -> list[str]:
             if expected_stats[key] != actual_stats[key]:
                 detail = f": {expected_stats[key]:_} vs {actual_stats[key]:_}" if stat == "nulls" else " differ"
                 problems.append(f"column {column!r} {stat}{detail}")
+    # Only meaningful when every column matched on its own: then a difference means values were paired differently.
+    if not problems and expected_stats["row values"] != actual_stats["row values"]:
+        problems.append("rows differ: values are paired differently")
     return sorted(problems)
 
 

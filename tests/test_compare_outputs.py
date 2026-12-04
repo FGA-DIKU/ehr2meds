@@ -47,3 +47,11 @@ def test_differences_are_reported_per_column(tmp_path):
         ],
         "u.csv": ["column 'a' values differ", "column 'b' values differ", "rows: 2 vs 1"],
     }
+
+
+def test_values_paired_with_other_rows_are_reported(tmp_path):
+    expected = write(tmp_path / "a", TABLE)
+    swapped = TABLE.set_column(1, "code", pa.array(["C", None, "A"]))  # each column keeps its values
+    assert compare_dirs(expected, write(tmp_path / "b", swapped)) == {
+        "t.parquet": ["rows differ: values are paired differently"]
+    }
