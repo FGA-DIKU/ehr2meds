@@ -122,6 +122,14 @@ def test_sor_cleans_ids_and_reads_dates_day_first(caplog):
     assert "1 SOR units and dates in 'sor' have no valid SOR period" in caplog.text
 
 
+def test_sor_open_ended_period_needs_a_readable_date():
+    sor = SOR.head(1).with_columns(
+        pl.lit(None, pl.Datetime("us")).alias("valid_from"), pl.lit(None, pl.Datetime("us")).alias("valid_to")
+    )
+    df = pl.DataFrame({"sor": ["100", "100"], "date": ["2016-01-01", "garbage"]})
+    assert add_sor_attributes(df, sor, SOR_CONFIG)["specialty"].to_list() == ["A", None]
+
+
 def test_sor_refuses_to_overwrite_region():
     with pytest.raises(ValueError, match="region"):
         add_sor_attributes(pl.DataFrame({"sor": ["100"], "date": ["2016-01-01"], "region": ["x"]}), SOR, SOR_CONFIG)

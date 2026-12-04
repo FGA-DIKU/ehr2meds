@@ -97,8 +97,10 @@ def add_sor_attributes(df: pl.DataFrame, sor_table: pl.DataFrame, config: dict) 
         "region",
         pl.col("primary_specialty").alias("specialty"),
     )
-    in_period = (pl.col("valid_from").is_null() | (pl.col("__date") >= pl.col("valid_from"))) & (
-        pl.col("valid_to").is_null() | (pl.col("__date") <= pl.col("valid_to"))
+    in_period = (
+        pl.col("__date").is_not_null()  # else an open-ended period would match an unreadable date
+        & (pl.col("valid_from").is_null() | (pl.col("__date") >= pl.col("valid_from")))
+        & (pl.col("valid_to").is_null() | (pl.col("__date") <= pl.col("valid_to")))
     )
     attributes = (
         contacts.join(sor, on="__sor_id")
