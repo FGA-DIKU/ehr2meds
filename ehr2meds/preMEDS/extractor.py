@@ -9,7 +9,7 @@ from ehr2meds.preMEDS.data_quality import (
     get_data_quality_summary,
 )
 from ehr2meds.preMEDS.processors import Processor
-from ehr2meds.preMEDS.utils import subject_id_text
+from ehr2meds.preMEDS.utils import as_integer, subject_id_text
 from tqdm import tqdm
 from typing import Dict, Optional, Union
 
@@ -105,7 +105,17 @@ class PREMEDSExtractor:
         cols = {id_col: None} | ({map_col: None} if map_col is not None else {})
 
         df = self.data_handler.load(self.cfg.subject_id_mapping.file, cols=cols)
-        df = df.with_columns(subject_id_text(df, id_col)).drop_nulls(id_col).unique(maintain_order=True).sort(id_col)
+        df = df.with_columns(subject_id_text(df, id_col)).drop_nulls(id_col)
+        if map_col:
+            # Read as integers, so " 17" and "17.0" from a CSV file match; anything else would lose the patient.
+            mapped = as_integer(df, map_col).alias(map_col)
+            bad = df.filter(mapped.is_null())[id_col].unique(maintain_order=True)
+            if len(bad):
+                raise ValueError(
+                    f"{map_col!r} values that are missing or not integers, for subject IDs {bad.head(5).to_list()}"
+                )
+            df = df.with_columns(mapped)
+        df = df.unique(maintain_order=True).sort(id_col)
 
         conflicting = df.filter(pl.col(id_col).is_duplicated())[id_col].unique(maintain_order=True)
         if len(conflicting):

@@ -40,6 +40,19 @@ def test_placeholder_subject_ids_get_no_integer(tmp_path):
     assert extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping() == {"A": 0, "B": 1}
 
 
+def test_text_mapping_values_are_read_as_integers(tmp_path):
+    # As a CSV population file gives them; "17.0" is how pandas writes an integer column with gaps.
+    config = population(tmp_path, {"id": ["A", "B", "C", "C"], "m": [" 17", "18.0", "19", "19.0"]}) | {"mapping_id_col": "m"}
+    assert extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping() == {"A": 17, "B": 18, "C": 19}
+
+
+@pytest.mark.parametrize("value", ["x", "1.5", None])
+def test_mapping_values_that_are_not_integers_are_an_error(tmp_path, value):
+    config = population(tmp_path, {"id": ["A", "B"], "m": ["1", value]}) | {"mapping_id_col": "m"}
+    with pytest.raises(ValueError, match=r"'m' values that are missing or not integers, for subject IDs \['B'\]"):
+        extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping()
+
+
 def test_subject_id_with_two_mapping_values_is_an_error(tmp_path):
     config = population(tmp_path, {"id": ["A", "A", "B", "B"], "m": [1, 2, 3, 3]}) | {"mapping_id_col": "m"}
     with pytest.raises(ValueError, match=r"more than one 'm' value, e\.g\. \['A'\]"):
