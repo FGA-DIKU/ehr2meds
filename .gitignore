@@ -12,3 +12,4 @@ multirun/
 build/
 dist/
 .ipynb_checkpoints/
+.env
