@@ -1,4 +1,4 @@
-import pandas as pd
+import polars as pl
 from ehr2meds.preMEDS.data_handler import DataHandler
 from ehr2meds.preMEDS.data_quality import DataQualityTracker
 from ehr2meds.preMEDS.mappings import MAPPING_STRATEGIES, apply_mapping
@@ -8,9 +8,8 @@ from ehr2meds.preMEDS.utils import (
     apply_value_map,
     clean_data,
     map_pids_to_ints,
-    normalize_code_columns,
     normalize_integer_columns,
-    remove_timezones,
+    normalize_text_columns,
     validate_subject_id,
 )
 from pathlib import Path
@@ -29,20 +28,20 @@ class Processor:
         """Process the table.
 
         1. Add row index to input tables
-        2. Remove timezone information from timezone-aware datetime columns
-        3. OPTIONAL: Apply table mappings
-        4. OPTIONAL: Normalize integer columns
-        5. OPTIONAL: Apply pid integer mapping
-        6. Normalize string columns
-        7. OPTIONAL: Apply value mappings
-        8. OPTIONAL: Construct timestamps from date and time columns
-        9. Clean data
-        10. Validate subject_id column
+        2. OPTIONAL: Apply table mappings
+        3. OPTIONAL: Normalize integer columns
+        4. OPTIONAL: Apply pid integer mapping
+        5. Normalize text columns
+        6. OPTIONAL: Apply value mappings
+        7. OPTIONAL: Construct timestamps from date and time columns
+        8. Clean data
+        9. Validate subject_id column
+
+        Timezones are already removed when the table and mapping files are loaded.
         """
         tracker = DataQualityTracker(initial_rows=len(df))
 
         df = add_row_idx(df, start=row_index_start)
-        df = remove_timezones(df)
 
         df = Processor.apply_mappings(
             df,
@@ -58,7 +57,7 @@ class Processor:
             df = map_pids_to_ints(df, subject_id_mapping)
             tracker.checkpoint("Subject ID mapping", df)
 
-        df = normalize_code_columns(df)
+        df = normalize_text_columns(df)
 
         df = apply_value_map(df, table_config.get("value_map", {}))
 
@@ -72,11 +71,11 @@ class Processor:
 
     @staticmethod
     def apply_mappings(
-        df: pd.DataFrame,
+        df: pl.DataFrame,
         mapping_cfg: List[dict],
         data_handler: DataHandler,
         timestamp_cfg: Optional[dict] = None,
-    ) -> pd.DataFrame:
+    ) -> pl.DataFrame:
         for mapping in mapping_cfg:
             strategy_name = mapping.get("function")
             strategy = MAPPING_STRATEGIES.get(strategy_name)
@@ -119,7 +118,7 @@ class Processor:
         data_handler: DataHandler,
         mapping: dict,
         target_columns: tuple[str, ...],
-    ):
+    ) -> pl.DataFrame:
         """Load the columns required by a standard or specialized mapping."""
         filename = Path(mapping["via_file"])
         if not filename.exists():

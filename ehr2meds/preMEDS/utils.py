@@ -1,141 +1,162 @@
-import pandas as pd
+import logging
+import polars as pl
+import polars.selectors as cs
 from ehr2meds.preMEDS.constants import (
+    LOCAL_TIMEZONE,
     MANDATORY_COLUMNS,
     ROW_INDEX,
     SUBJECT_ID,
 )
 from typing import Dict
 
+logger = logging.getLogger(__name__)
 
-def add_row_idx(df: pd.DataFrame, start: int = 0) -> pd.DataFrame:
+# Text that stands for a missing value in every text column.
+PLACEHOLDERS = ["", "."]
+
+
+def add_row_idx(df: pl.DataFrame, start: int = 0) -> pl.DataFrame:
     """Add a stable, contiguous source-row index to a preMEDS chunk."""
-    df[ROW_INDEX] = range(start, start + len(df))
-    return df
+    return df.with_columns(pl.int_range(start, start + df.height, dtype=pl.Int64).alias(ROW_INDEX))
 
 
-def check_columns(df: pd.DataFrame, columns_map: dict):
-    """Check if all columns in columns_map are present in df."""
-    missing_columns = set(columns_map.keys()) - set(df.columns)
-    if missing_columns:
-        available_columns = pd.DataFrame({"Available Columns": sorted(df.columns)})
-        requested_columns = pd.DataFrame({"Requested Columns": sorted(columns_map.keys())})
-        error_msg = f"\nMissing columns: {sorted(missing_columns)}\n\n"
-        error_msg += "Columns comparison:\n"
-        error_msg += f"{pd.concat([available_columns, requested_columns], axis=1).to_string()}"
-        raise ValueError(error_msg)
+def map_pids_to_ints(df: pl.DataFrame, subject_id_mapping: Dict[str, int]) -> pl.DataFrame:
+    """Map patient IDs to integers by their exact text; rows with IDs not in the mapping are dropped."""
+    ids = df.select(subject_id_text(df, SUBJECT_ID)).to_series()
+    mapped = ids.replace_strict(subject_id_mapping, default=None, return_dtype=pl.Int64)
+    missing = ids.filter(mapped.is_null())
+    if len(missing):
+        logger.warning(f"Dropping {len(missing):_} rows with {missing.n_unique():_} subject IDs that are not in the mapping")
+    return df.with_columns(mapped.alias(SUBJECT_ID)).drop_nulls(SUBJECT_ID)
 
 
-def map_pids_to_ints(df: pd.DataFrame, subject_id_mapping: Dict[str, int]) -> pd.DataFrame:
-    """Map string patient IDs to integers; keep only IDs that are in the mapping."""
-    df[SUBJECT_ID] = df[SUBJECT_ID].astype(object).astype(str)
-
-    df[SUBJECT_ID] = df[SUBJECT_ID].map(subject_id_mapping)
-    if df[SUBJECT_ID].isna().any():
-        missing_ids = df[SUBJECT_ID][df[SUBJECT_ID].isna()].unique()
-        print(f"Found {len(missing_ids)} subject IDs in the data that are not in the mapping. These IDs will be dropped")
-    df = df.dropna(subset=[SUBJECT_ID], how="any")
-    df[SUBJECT_ID] = df[SUBJECT_ID].astype(int)
-    return df
+def subject_id_text(df: pl.DataFrame, column: str) -> pl.Expr:
+    """Patient IDs as exact text; placeholders are null. Float IDs are an error: a float may not hold the ID as written."""
+    dtype = df.schema[column]
+    if dtype.is_float():
+        raise ValueError(f"Subject IDs in {column!r} are stored as {dtype}; store them as text or integers")
+    ids = pl.col(column).cast(pl.String)
+    return pl.when(~ids.is_in(PLACEHOLDERS)).then(ids)
 
 
-def clean_data(df: pd.DataFrame, tracker) -> pd.DataFrame:
-    """Remove rows with missing mandatory values and duplicate records."""
-    # Clean data
-    if all(col in df.columns for col in MANDATORY_COLUMNS):
-        before = len(df)
-        df = df.dropna(subset=MANDATORY_COLUMNS, how="any")
+def clean_data(df: pl.DataFrame, tracker) -> pl.DataFrame:
+    """Remove rows without a subject, then duplicate rows (within this chunk)."""
+    before = df.height
+    df = df.drop_nulls([col for col in MANDATORY_COLUMNS if col in df.columns])
+    tracker.record_change("Mandatory-column filtering", df.height - before)
 
-        tracker.record_change(
-            "Mandatory-column filtering",
-            len(df) - before,
-        )
-
+    before = df.height
     # row_idx is always unique, so don't consider that column
-    columns_to_check = [col for col in df.columns if col != ROW_INDEX]
-
-    # Remove duplicates
-    before = len(df)
-    df = df.drop_duplicates(subset=columns_to_check)
-
-    tracker.record_change("Deduplication", len(df) - before)
-
+    df = df.unique(subset=[col for col in df.columns if col != ROW_INDEX], keep="first", maintain_order=True)
+    tracker.record_change("Deduplication", df.height - before)
     return df
 
 
-def apply_value_map(df: pd.DataFrame, value_map_cfg: dict) -> pd.DataFrame:
-    """Replace specific column values; other values are left unchanged"""
-    for col, mapping in value_map_cfg.items():
-        if col not in df.columns:
+def text_values(column: str) -> pl.Expr:
+    """Stripped text, with placeholders as null."""
+    values = pl.col(column).cast(pl.String).str.strip_chars()
+    return pl.when(~values.is_in(PLACEHOLDERS)).then(values)
+
+
+def as_number(df: pl.DataFrame, column: str) -> pl.Expr:
+    """Float64 of a numeric, bool or text column; text that isn't a number and NaN become null."""
+    dtype = df.schema[column]
+    if dtype == pl.String:
+        return text_values(column).cast(pl.Float64, strict=False).fill_nan(None)
+    if dtype.is_numeric() or dtype == pl.Boolean:
+        return pl.col(column).cast(pl.Float64).fill_nan(None)
+    raise ValueError(f"Column {column!r} of type {dtype} cannot be read as numbers")
+
+
+def as_integer(df: pl.DataFrame, column: str) -> pl.Expr:
+    """Int64 of integer-like values (``5``, ``5.0``, ``"05"``, ``" 5 "``); anything else becomes null."""
+    dtype = df.schema[column]
+    if dtype.is_integer():
+        return pl.col(column).cast(pl.Int64)  # not through Float64, which loses precision above 2**53
+    number = as_number(df, column)
+    # Non-strict: infinity and numbers beyond the Int64 range become null instead of stopping the run.
+    integer = pl.when(number % 1 == 0).then(number.cast(pl.Int64, strict=False))
+    if dtype == pl.String:
+        # Whole-number text is read directly, for the same reason; Float64 only for text like "5.0".
+        return pl.coalesce(text_values(column).cast(pl.Int64, strict=False), integer)
+    return integer
+
+
+def warn_nulled(df: pl.DataFrame, column: str, result: pl.Expr, reason: str) -> None:
+    """Say which values a conversion turned into null, other than nulls, NaN and placeholders."""
+    dtype = df.schema[column]
+    present = text_values(column) if dtype == pl.String else pl.col(column)
+    present = present.fill_nan(None) if dtype.is_float() else present
+    warn_where(df, column, present.is_not_null() & result.is_null(), reason)
+
+
+def warn_where(df: pl.DataFrame, column: str, condition: pl.Expr, reason: str) -> None:
+    """Say how many values of the column meet the condition, with examples."""
+    failed = df.filter(condition)[column]
+    if len(failed):
+        examples = [str(value) for value in failed.unique(maintain_order=True).head(5).to_list()]
+        logger.warning(f"{len(failed):_} values in {column!r} {reason}, e.g. {examples}")
+
+
+def normalize_integer_columns(df: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+    """Convert integer-like values (``5``, ``5.0``, ``"05"``, ``" 5 "``) to Int64; other values become null."""
+    for column in columns:
+        if column not in df.columns:
             continue
-
-        # Numeric columns cannot hold string replacements. Object dtype permits
-        # those replacements without changing the existing values.
-        maps_to_string = any(isinstance(value, str) for value in mapping.values())
-        if maps_to_string and pd.api.types.is_numeric_dtype(df[col]):
-            df[col] = df[col].astype(object)
-
-        # need to handle integer-like values, so they map cleanly
-        # e.g., 5.0 and "5.0" should map to the same value as 5
-        numeric = pd.to_numeric(df[col], errors="coerce")
-        integer_like = numeric.notna() & (numeric % 1 == 0)
-        if any(isinstance(key, int) for key in mapping):
-            canonical_integers = numeric.loc[integer_like].astype("Int64")
-            if maps_to_string:
-                canonical_integers = canonical_integers.astype("string")
-            df.loc[integer_like, col] = canonical_integers
-
-        for key, value in mapping.items():
-            if isinstance(key, int):
-                df.loc[numeric.eq(key), col] = value
-
-        df.replace({col: mapping}, inplace=True)
-        # Some columns contain both numerics and strings (e.g., 5.0 and ALCC01).
-        # Arrow cannot serialize that mixture consistently.
-        # If a mapping introduces string codes,
-        # represent every non-null value as a string;
-        # unfamiliar values retain their literal value instead of being guessed.
-        if maps_to_string:
-            df[col] = df[col].astype("string")
+        integer = as_integer(df, column)
+        warn_nulled(df, column, integer, "are not integers")
+        df = df.with_columns(integer.alias(column))
     return df
 
 
-def normalize_integer_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
-    """Convert integer-like values to nullable integers.
+def normalize_text_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Strip and uppercase every text column; placeholders such as "" and "." become null."""
+    text = df.select(cs.string(include_categorical=True)).columns
+    return df.with_columns(text_values(column).str.to_uppercase() for column in text)
 
-    Values such as ``0``, ``0.0``, and ``"0.0"`` become the integer ``0``.
-    Nonnumeric and non-integral values become null.
+
+def apply_value_map(df: pl.DataFrame, value_map_cfg: dict) -> pl.DataFrame:
+    """Replace listed values with text or null; other values are kept.
+
+    Text keys match the stripped, uppercased text of a text column. Integer keys match integer-like values
+    (``5``, ``5.0``, ``"05"``) of a numeric or text column, which then becomes text with integers written as ``5``.
     """
-    for col in columns:
-        if col not in df.columns:
+    for column, mapping in value_map_cfg.items():
+        if column not in df.columns:
             continue
-        numeric = pd.to_numeric(df[col], errors="coerce")
-        integers = numeric.where(numeric % 1 == 0)
-        df[col] = integers.astype("Int64")
+        dtype = df.schema[column]
+        if any(value is not None and not isinstance(value, str) for value in mapping.values()):
+            raise ValueError(f"value_map for {column!r} must map to text or null: {mapping}")
+
+        if all(isinstance(key, str) for key in mapping) and dtype == pl.String:
+            key = pl.col(column).str.strip_chars().str.to_uppercase()
+            out = pl.col(column)
+            mapping = {k.strip().upper(): v for k, v in mapping.items()}
+        elif all(type(key) is int for key in mapping) and (dtype.is_numeric() or dtype == pl.String):
+            key = as_integer(df, column)
+            unmapped = pl.col(column) if dtype == pl.String else as_number(df, column)
+            out = pl.coalesce(key.cast(pl.String), unmapped.cast(pl.String))
+        else:
+            raise ValueError(f"value_map for {type(dtype).__name__} column {column!r} needs all-text or all-integer keys")
+
+        for k, v in mapping.items():
+            out = pl.when(key == k).then(pl.lit(v, pl.String)).otherwise(out)
+        df = df.with_columns(out.alias(column))
     return df
 
 
-def normalize_code_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Strip and uppercase string values without changing other object values."""
-    for col in df.select_dtypes(include=["object", "string"]).columns:
-        is_string = df[col].map(lambda value: isinstance(value, str))
-        df.loc[is_string, col] = df.loc[is_string, col].str.strip().str.upper()
-    return df
-
-
-def validate_subject_id(df: pd.DataFrame) -> None:
+def validate_subject_id(df: pl.DataFrame) -> None:
     """Checks that the subject_id column exists and is an integer"""
     if SUBJECT_ID not in df.columns:
         raise ValueError(f"Missing required column: {SUBJECT_ID}")
-    if not pd.api.types.is_integer_dtype(df[SUBJECT_ID]):
+    if not df.schema[SUBJECT_ID].is_integer():
         raise ValueError(
             f"{SUBJECT_ID} column must be of integer type\n\
                 Hint: Use the subject_id_mapping configuration to map string IDs to integers."
         )
 
 
-def remove_timezones(df: pd.DataFrame) -> pd.DataFrame:
-    """Convert timezone-aware datetime columns to timezone-naive UTC."""
-    for col in df.select_dtypes(include=["datetimetz"]).columns:
-        df[col] = df[col].dt.tz_convert("UTC").dt.tz_localize(None)
-
-    return df
+def remove_timezones(df: pl.DataFrame) -> pl.DataFrame:
+    """Convert timezone-aware datetime columns to local time without a timezone."""
+    aware = [col for col, dtype in df.schema.items() if isinstance(dtype, pl.Datetime) and dtype.time_zone]
+    return df.with_columns(pl.col(aware).dt.convert_time_zone(LOCAL_TIMEZONE).dt.replace_time_zone(None))

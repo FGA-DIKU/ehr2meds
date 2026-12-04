@@ -25,6 +25,7 @@ classifiers = [
 dependencies = [
     "pandas>=3.0.3",
     "numpy>=2.5.0",
+    "polars>=1.41.1,<2",
     "pyarrow>=24.0.0",
     "tqdm>=4.68.3",
     "meds-extract==0.6.2", # uses meds==0.4.1 and meds-transforms==0.6.7
