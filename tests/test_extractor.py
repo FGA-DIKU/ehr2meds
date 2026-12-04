@@ -35,6 +35,11 @@ def test_subject_ids_are_exact_text_in_sorted_order(tmp_path):
     assert pl.read_parquet(tmp_path / "out" / "subject_id_mapping.parquet")["id"].to_list() == ["101", "9"]
 
 
+def test_placeholder_subject_ids_get_no_integer(tmp_path):
+    config = population(tmp_path, {"id": ["B", ".", "A", ""]})
+    assert extractor(tmp_path, subject_id_mapping=config).get_subject_id_mapping() == {"A": 0, "B": 1}
+
+
 def test_subject_id_with_two_mapping_values_is_an_error(tmp_path):
     config = population(tmp_path, {"id": ["A", "A", "B", "B"], "m": [1, 2, 3, 3]}) | {"mapping_id_col": "m"}
     with pytest.raises(ValueError, match=r"more than one 'm' value, e\.g\. \['A'\]"):

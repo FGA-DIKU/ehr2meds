@@ -41,6 +41,11 @@ def test_map_pids_to_ints_keeps_ids_untouched(caplog):
     assert "2 rows with 2 subject IDs" in caplog.text
 
 
+def test_map_pids_to_ints_drops_placeholder_ids():
+    df = pl.DataFrame({"subject_id": ["5", ".", ""]})
+    assert utils.map_pids_to_ints(df, {"5": 0, ".": 1, "": 2})["subject_id"].to_list() == [0]
+
+
 def test_map_pids_to_ints_does_not_strip_or_pad():
     df = pl.DataFrame({"subject_id": [" 5", "05", "5"]})
     assert utils.map_pids_to_ints(df, {"5": 0})["subject_id"].to_list() == [0]

@@ -31,11 +31,12 @@ def map_pids_to_ints(df: pl.DataFrame, subject_id_mapping: Dict[str, int]) -> pl
 
 
 def subject_id_text(df: pl.DataFrame, column: str) -> pl.Expr:
-    """Patient IDs as exact text. Float IDs are an error: a float may not hold the ID as it was written."""
+    """Patient IDs as exact text; placeholders are null. Float IDs are an error: a float may not hold the ID as written."""
     dtype = df.schema[column]
     if dtype.is_float():
         raise ValueError(f"Subject IDs in {column!r} are stored as {dtype}; store them as text or integers")
-    return pl.col(column).cast(pl.String)
+    ids = pl.col(column).cast(pl.String)
+    return pl.when(~ids.is_in(PLACEHOLDERS)).then(ids)
 
 
 def clean_data(df: pl.DataFrame, tracker) -> pl.DataFrame:
