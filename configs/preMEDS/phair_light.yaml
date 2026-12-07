@@ -14,7 +14,7 @@ chunksize: 10_000_000
 test: false
 
 paths:
-  tables_dir: /storage/archive/UCPH/PHAIR/dhr/tables/parquet
+  tables_dir: /storage/archive/UCPH/PHAIR/PHAIRv2/parquet
 
 write_file_type: parquet
 
@@ -33,7 +33,7 @@ tables:
       - source_column: record_number
         via_file: ${paths.tables_dir}/t_psyk_adm.parquet
         join_on: k_recnum
-        target_columns: 
+        target_columns:
           v_cpr: subject_id
           d_uddto: date_end
           v_udtime: hour_end
@@ -270,8 +270,20 @@ tables:
       c_kon: sex
     mappings:
       - source_column: subject_id
-        via_file: ${paths.tables_dir}/schemamortality.parquet
-        join_on: k_cpr
+        via_file: ${paths.tables_dir}/t_dodsaarsag_1.parquet # 1994-2002
+        join_on: K_CPR
         target_columns:
-          deathdate: deathdate
+          D_DODSDTO: deathdate_1
+        how: left
+      - source_column: subject_id
+        via_file: ${paths.tables_dir}/t_dodsaarsag_2.parquet # 2002-2022
+        join_on: K_CPR
+        target_columns:
+          D_DODSDATO: deathdate_2
+        how: left
+      - source_column: subject_id
+        via_file: ${paths.tables_dir}/doedsaarsag_3.parquet # 2022-2026
+        join_on: CPRnummer
+        target_columns:
+          Doedsstatusdato: deathdate_3 # maybe "Doedsdato" instead
         how: left

@@ -6,7 +6,7 @@ central_patient:
     time: $birthdate
   dod:
     code: "DOD"
-    time: $deathdate
+    time: coalesce($deathdate_1, $deathdate_2, $deathdate_3)
   sex:
     code: f"SEX//{$sex}"
     time: null
