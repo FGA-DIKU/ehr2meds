@@ -402,7 +402,12 @@ linked_data:
         type: date_offset
         match:
           anchor: Fødselstidspunkt
-        type: rand_date
+        args:
+          format: "%Y"
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.05
       FoedselsDato_Mor:
         type: rand_date
         args:
@@ -412,14 +417,6 @@ linked_data:
           - type: insert_missing
             args:
               probability: 0.2
-      Gestationsalder:
-        type: rand_int
-        args:
-          format: "%Y"
-        corruptions:
-          - type: insert_missing
-            args:
-              probability: 0.05
       Hoejde_Mor:
         type: rand_float
         args:
@@ -605,8 +602,7 @@ linked_data:
       pregnancy_start: {type: choice, file: synthetic_coherence, linked_on: pregnancy_start, hidden: true}
       Fødselstidspunkt: {type: choice, file: synthetic_coherence, linked_on: Fødselstidspunkt, hidden: true}
       mother_birthdate: {type: choice, file: synthetic_coherence, linked_on: mother_birthdate, hidden: true}
-        file: Population
-        linked_on: MOR_CPR
+
   t_person:
   # CPR register: one row per person, here the mothers
     N: ${N_population}
