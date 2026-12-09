@@ -50,6 +50,28 @@ data:
       Fødselstidspunkt:
         type: rand_datetimeseconds
 
+  organisationer:
+    N: 200
+    columns:
+      sorenhed:
+        type: person_id
+      shak_sgh:
+        type: choice
+        args:
+          options: [1301, 1330, 1516, 2000, 3800, 4202, 7005, 8001]
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.1
+      shak_sgh_tekst:
+        type: choice
+        args:
+          options: ["Rigshospitalet", "Hvidovre Hospital", "Herlev Hospital", "Nordsjællands Hospital", "Holbæk Sygehus", "Odense Universitetshospital", "Aarhus Universitetshospital", "Aalborg Universitetshospital"]
+      region_tekst:
+        type: choice
+        args:
+          options: ["Region Hovedstaden", "Region Sjælland", "Region Syddanmark", "Region Midtjylland", "Region Nordjylland"]
+
 # Linked columns that read the same file come from the same row of it. Columns with hidden: true are only
 # used to date the other columns and are not saved.
 linked_data:
@@ -249,6 +271,14 @@ linked_data:
         args:
           min_val: 40
           max_val: 120
+      SYGEHUS:
+        type: choice
+        args:
+          options: [1301, 1330, 1516, 2000, 3800, 4202, 7005, 8001, 1501]
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.02
       PARITET:
         type: choice
         args:
@@ -417,6 +447,22 @@ linked_data:
           - type: insert_missing
             args:
               probability: 0.2
+      SHAK_Sygehus:
+        type: choice
+        args:
+          options: [1301, 1330, 1516, 2000, 3800, 4202, 7005, 8001]
+        corruptions:
+          - type: insert_missing
+            args:
+              probability: 0.05
+      AnsvarligRegion_Geo_Tekst:
+        type: choice
+        args:
+          options: ["Region Hovedstaden", "Region Sjælland", "Region Syddanmark", "Region Midtjylland", "Region Nordjylland"]
+      AnsvarligInstitution_Tekst:
+        type: choice
+        args:
+          options: ["Rigshospitalet", "Hvidovre Hospital", "Herlev Hospital", "Nordsjællands Hospital", "Holbæk Sygehus", "Odense Universitetshospital", "Aarhus Universitetshospital", "Aalborg Universitetshospital"]
       Hoejde_Mor:
         type: rand_float
         args:
