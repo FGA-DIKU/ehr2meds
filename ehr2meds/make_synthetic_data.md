@@ -25,7 +25,16 @@ python ehr2meds/generate_synthetic_raw_data.py --config-name synthetic_generatio
 
 ```
 
-Output paths are set inside each YAML (for example `paths.output` in `fetal_SP.yaml`).
+Output paths are set inside each YAML (for example `paths.output` in `fetal_SDS_SP_from_pop_part1.yaml`).
+
+Each table under `data` or `linked_data` has `N` rows, built from these keys:
+
+- `columns`: `type` names a function in `synthetic_data_generation/generate.py` and `args` are its arguments. `match` passes other columns of the same row as arguments, e.g. `match: {start: pregnancy_start, end: Fødselstidspunkt}`.
+- `linked_columns` (`linked_data` only): copies column `linked_on` from the earlier table `file`. `type: choice` picks a random row and `choice_unique` a row not yet used in this table, so `N` must not exceed that table's rows. Columns linked to the same file come from the same row. They are generated before `columns`, so `columns` can match on them.
+- `corruptions`: on a column, functions in `synthetic_data_generation/corrupt.py` applied to its value. On a table, applied to the whole row.
+- `hidden: true`: the column can be matched on but is not saved.
+
+In the fetal configs, `synthetic_coherence` (part1) has one row per birth. Tables that need more than one fact about a birth link to it, so their IDs and dates agree.
 
 ---
 
