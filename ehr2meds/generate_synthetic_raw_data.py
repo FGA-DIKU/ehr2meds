@@ -38,16 +38,18 @@ def generate_rows(table_cfg, row, row_index, generators_dict, corruptors_dict):
             col_args[keyword] = row[match_col]
         value = func(**col_args)
 
-        # Apply column-specific corruptions if specified
-        if "corruptions" in col_cfg:
-            for corruption in col_cfg["corruptions"]:
-                if corruption["type"] not in corruptors_dict:
-                    raise ValueError(f"Unknown corruption function type: {corruption['type']}")
-                corruption_fn = corruptors_dict[corruption["type"]]
-                value = corruption_fn(value, row_index=row_index, **corruption.get("args", {}))
-
-        row[column_name] = value
+        row[column_name] = corrupt_value(value, col_cfg, row_index, corruptors_dict)
     return row
+
+
+def corrupt_value(value, col_cfg, row_index, corruptors_dict):
+    """Apply a column's corruptions to one of its values."""
+    for corruption in col_cfg.get("corruptions", []):
+        if corruption["type"] not in corruptors_dict:
+            raise ValueError(f"Unknown corruption function type: {corruption['type']}")
+        corruption_fn = corruptors_dict[corruption["type"]]
+        value = corruption_fn(value, row_index=row_index, **corruption.get("args", {}))
+    return value
 
 
 def generate_corruptions(info, row, row_index, corruptors_dict):
@@ -99,16 +101,7 @@ def generate_linked_columns(table_cfg, row, row_index, output_dir, corruptors_di
                 raise ValueError(f"Unknown linked type: {linked_type}")
 
         value = linked_df.item(selected_idxs[linked_file], linked_on)
-
-        # Apply column-specific corruptions if specified
-        if "corruptions" in col_info:
-            for corruption in col_info["corruptions"]:
-                if corruption["type"] not in corruptors_dict:
-                    raise ValueError(f"Unknown corruption function type: {corruption['type']}")
-                corruption_fn = corruptors_dict[corruption["type"]]
-                value = corruption_fn(value, row_index=row_index, **corruption.get("args", {}))
-
-        row.update({col_name: value})
+        row.update({col_name: corrupt_value(value, col_info, row_index, corruptors_dict)})
 
     return row, unused_idxs
 
