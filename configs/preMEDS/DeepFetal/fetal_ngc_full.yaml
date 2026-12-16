@@ -34,11 +34,6 @@ tables:
       dw_ek_kontakt: contact_id
       diagnosekode:
       diagnosetype:
-    value_map: 
-      dato_slut:
-        ".": null
-      tidspunkt_slut:
-        ".": null
     mappings:
       - source_column: contact_id
         via_file: ${paths.SDS_tables_dir}/kontakter_all.csv           
@@ -75,8 +70,6 @@ tables:
   kontakter:
     filename: ${paths.SDS_tables_dir}/kontakter_all.csv      
     value_map: 
-      tidspunkt_start:
-        ".": null
       prioritet:
         1: "ATA1"
         2: "ATA3"
@@ -205,12 +198,6 @@ tables:
         91: "SAMFUNDSMEDICIN"
         98: "FYSIO- OG ERGOTERAPI"
         99: null
-      V_INDTIME:
-        ".": null
-      V_UDTIME:
-        ".": null
-      D_INDDTO:
-        ".": null
       C_KONTAARS:
         1: "ALCC01"
         2: "ALCC02"
@@ -256,11 +243,6 @@ tables:
         target_columns:
           V_UDTIME: null
         drop_source: true
-    value_map: 
-      D_UDDTO:
-        ".": null 
-      V_UDTIME:
-        ".": null 
 
   t_sksopr:
     filename: ${paths.SDS_tables_dir}/t_sksopr.csv   
@@ -270,13 +252,6 @@ tables:
       V_OTIME: 
       V_OMINUT: 
       C_OPR:
-    value_map: 
-      D_ODTO:
-        ".": null 
-      V_OTIME:
-        ".": null
-      V_OMINUT:
-        ".": null
     mappings:
       - source_column: contact_id
         via_file: ${paths.SDS_tables_dir}/t_adm.csv
@@ -294,11 +269,6 @@ tables:
       V_OMINUT: 
       C_OPR:
       C_OPRART: procedure_type
-    value_map: 
-      V_OTIME:
-        ".": null
-      V_OMINUT:
-        ".": null
     mappings:
       - source_column: contact_id
         via_file: ${paths.SDS_tables_dir}/t_adm.csv
