@@ -306,14 +306,17 @@ linked_data:
         args:
           options: [1, ""]
       MARKOER_KEJSERSNIT:
-        type: medical_code
+        # -1 = not a sectio
+        type: mix_function
         args:
-          prefix: "KM"
-        corruptions:
-          - type: insert_value
-            args:
-              new_value: -1
-              probability: 0.5
+          functions:
+            - type: choice
+              args:
+                options: [-1]
+            - type: choice
+              args:
+                options: [1]
+          probabilities: [0.8, 0.2]
     linked_columns:
       CPR_BARN:
         type: choice_unique
@@ -485,14 +488,17 @@ linked_data:
         args:
           options: ["K", "M"]
       Kejsersnit:
-        type: medical_code
+        # -1 = not a sectio
+        type: mix_function
         args:
-          prefix: "KM"
-        corruptions:
-          - type: insert_value
-            args:
-              new_value: -1
-              probability: 0.5
+          functions:
+            - type: choice
+              args:
+                options: [-1]
+            - type: choice
+              args:
+                options: ["KMCA10A", "KMCA10B", "KMCA10D", "KMCA10E", "KMCA12A"]
+          probabilities: [0.8, 0.2]
       Laengde_Barn:
         type: rand_float
         args:

@@ -535,7 +535,7 @@ linked_data: # Data that needs to be linked to the data above
                 prefix: "DD"
             - type: choice
               args:
-                options: ["BKHA1", "DD259", "DD250", "DD250C", "DD251", "DD252", "DD250A", "DD250B", "DO341", "DO3414", "DO420", "DO422", "DO424","DO601"]
+                options: ["BKHA1", "DD259", "DD250", "DD250C", "DD251", "DD252", "DD250A", "DD250B", "DO341", "DO3414", "DO342", "DZ358E", "DO420", "DO422", "DO424","DO601"]
           probabilities: [0.7, 0.3]
       StartDato_Kontakt: # the last 12 weeks before the birth, always inside the pregnancy
         type: date_offset

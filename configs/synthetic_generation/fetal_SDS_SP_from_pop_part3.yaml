@@ -189,7 +189,7 @@ linked_data:
         linked_on: PK_MFR
 
   kejsersnit:
-    N: ${N}
+    N: 200 # Links to about a fifth of the 1000 births in mfr
     columns:
       SKSKODE:
         type: choice
@@ -238,7 +238,7 @@ linked_data:
       Diagnosekode:
         type: choice
         args:
-          options: ["DS931H","DO837", "DO847","DO420", "DO422", "DO424", "DO601"]
+          options: ["DS931H","DO837", "DO847", "DO342", "DZ358E", "DO420", "DO422", "DO424", "DO601"]
         corruptions:
           - type: insert_missing
             args:
@@ -656,7 +656,7 @@ linked_data:
       C_DIAG:
         type: choice
         args:
-          options: ["DZ016", "DZ090","DO343C", "DO420", "DO422", "DO424","DO601"]
+          options: ["DZ016", "DZ090","DO343C", "DO342", "DZ358E", "DO420", "DO422", "DO424","DO601"]
         corruptions:
           - type: insert_missing
             args:
